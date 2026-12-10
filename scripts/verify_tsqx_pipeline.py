@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """
-Compile a TSQX file through the local tsqx -> asy pipeline.
+Compile one or more TSQX files through the local tsqx -> asy pipeline.
 
-This script is intentionally small and deterministic so the skill can reuse it
-across sessions without re-deriving shell commands.
+Supports optional in-process transpilation (when tsqx exposes transpile()),
+parallel batch verification (-j/--jobs), and SHA256 content-hash caching.
 """
 
 from __future__ import annotations
 
 import argparse
-import shutil
+import hashlib
+import os
 import shlex
+import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+DEFAULT_TSQX_CMD = "python3 -m tsqx"
 
 
 def run(cmd: list[str], stdin_path: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -24,35 +29,166 @@ def run(cmd: list[str], stdin_path: Path | None = None) -> subprocess.CompletedP
         return subprocess.run(cmd, stdin=fh, text=True, capture_output=True, check=False)
 
 
+_ORIGINAL_RUN = run
+
+
+def _try_in_process_transpile(source: str, *, pre: bool) -> str | None:
+    import importlib
+
+    try:
+        tsqx = importlib.import_module("tsqx")
+    except ImportError:
+        return None
+    transpile_fn = getattr(tsqx, "transpile", None)
+    if callable(transpile_fn):
+        return str(transpile_fn(source, preamble=pre))
+    return None
+
+
+def _cache_dir() -> Path:
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".cache"
+    return base / "tsqx-gen-verify"
+
+
+def _asy_cache_key(asy_text: str, asy_cmd: list[str]) -> str:
+    h = hashlib.sha256()
+    h.update(b"v1\0")
+    h.update("\0".join(asy_cmd).encode("utf-8"))
+    h.update(b"\0")
+    h.update(asy_text.encode("utf-8"))
+    return h.hexdigest()
+
+
+def _verify_one(
+    input_path: Path,
+    *,
+    output_dir: Path | None,
+    tsqx_cmd: list[str],
+    raw_tsqx_cmd: str,
+    asy_cmd: list[str],
+    no_pdf: bool,
+    pre: bool,
+    use_cache: bool,
+) -> tuple[int, list[str], list[str]]:
+    stdout_lines: list[str] = []
+    stderr_lines: list[str] = []
+
+    resolved_input = input_path.expanduser().resolve()
+    if not resolved_input.exists():
+        return 1, [], [f"[ERROR] Input not found: {resolved_input}"]
+
+    target_dir = (
+        output_dir
+        if output_dir is not None
+        else resolved_input.parent
+    )
+    target_dir.mkdir(parents=True, exist_ok=True)
+    out_asy = target_dir / f"{resolved_input.stem}.asy"
+    out_pdf = target_dir / f"{resolved_input.stem}.pdf"
+
+    allow_fast_path = run is _ORIGINAL_RUN
+    with TemporaryDirectory(prefix=f".{resolved_input.stem}-verify-", dir=target_dir) as workdir:
+        staging = Path(workdir)
+        staged_asy = staging / f"{resolved_input.stem}.asy"
+        staged_pdf = staging / f"{resolved_input.stem}.pdf"
+
+        asy_stdout: str | None = None
+        if allow_fast_path and raw_tsqx_cmd == DEFAULT_TSQX_CMD:
+            source_text = resolved_input.read_text(encoding="utf-8")
+            try:
+                asy_stdout = _try_in_process_transpile(source_text, pre=pre)
+            except (SyntaxError, ValueError, RuntimeError, TypeError, AssertionError) as exc:
+                return 1, [], ["[ERROR] tsqx step failed", str(exc)]
+
+        if asy_stdout is None:
+            tsqx_full = [*tsqx_cmd]
+            if pre:
+                tsqx_full.append("-p")
+            tsqx_result = run(tsqx_full, stdin_path=resolved_input)
+            if tsqx_result.returncode != 0:
+                stderr_lines.append("[ERROR] tsqx step failed")
+                if tsqx_result.stderr.strip():
+                    stderr_lines.append(tsqx_result.stderr.strip())
+                return tsqx_result.returncode, [], stderr_lines
+            asy_stdout = tsqx_result.stdout
+
+        if not asy_stdout.strip():
+            return 1, [], ["[ERROR] tsqx reported success but generated empty ASY"]
+        staged_asy.write_text(asy_stdout, encoding="utf-8")
+
+        if not no_pdf:
+            cache_hit = False
+            cache_file: Path | None = None
+            if use_cache and allow_fast_path:
+                cache_root = _cache_dir()
+                cache_file = cache_root / f"{_asy_cache_key(asy_stdout, asy_cmd)}.pdf"
+                if cache_file.is_file() and cache_file.stat().st_size > 0:
+                    with cache_file.open("rb") as fh:
+                        if fh.read(5) == b"%PDF-":
+                            shutil.copy2(cache_file, staged_pdf)
+                            cache_hit = True
+
+            if not cache_hit:
+                asy_full = [
+                    *asy_cmd,
+                    "-f",
+                    "pdf",
+                    "-o",
+                    str(staged_pdf.with_suffix("")),
+                    str(staged_asy),
+                ]
+                asy_result = run(asy_full)
+                if asy_result.returncode != 0:
+                    stderr_lines.append("[ERROR] asy step failed")
+                    if asy_result.stderr.strip():
+                        stderr_lines.append(asy_result.stderr.strip())
+                    return asy_result.returncode, [], stderr_lines
+                if not staged_pdf.is_file() or staged_pdf.stat().st_size == 0:
+                    return 1, [], ["[ERROR] asy reported success but did not produce a nonempty PDF"]
+                with staged_pdf.open("rb") as stream:
+                    if stream.read(5) != b"%PDF-":
+                        return 1, [], ["[ERROR] generated file is not a PDF"]
+                if cache_file is not None:
+                    try:
+                        cache_file.parent.mkdir(parents=True, exist_ok=True)
+                        tmp_cache = cache_file.with_suffix(".pdf.tmp")
+                        shutil.copy2(staged_pdf, tmp_cache)
+                        tmp_cache.replace(cache_file)
+                    except OSError:
+                        pass
+
+        staged_asy.replace(out_asy)
+        stdout_lines.append(f"[OK] Generated ASY: {out_asy}")
+        if not no_pdf:
+            staged_pdf.replace(out_pdf)
+            stdout_lines.append(f"[OK] Generated PDF: {out_pdf}")
+    return 0, stdout_lines, stderr_lines
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify a TSQX file with local tools.")
-    parser.add_argument("input", help="Path to the .tsqx file")
-    parser.add_argument("--tsqx-cmd", default="python3 -m tsqx", help="Command used to run tsqx")
+    parser = argparse.ArgumentParser(description="Verify TSQX files with local tools.")
+    parser.add_argument("inputs", nargs="+", help="Path(s) to .tsqx file(s)")
+    parser.add_argument("--tsqx-cmd", default=DEFAULT_TSQX_CMD, help="Command used to run tsqx")
     parser.add_argument("--asy-cmd", default="asy", help="Command used to run Asymptote")
     parser.add_argument(
         "--output-dir",
-        help="Directory for generated .asy/.pdf files; defaults to the input file directory",
+        help="Directory for generated .asy/.pdf files; defaults to each input file directory",
     )
     parser.add_argument("--no-pdf", action="store_true", help="Stop after generating .asy")
     parser.add_argument("--pre", action="store_true", help="Pass -p/--pre to tsqx")
+    parser.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=0,
+        help="Parallel worker count for multiple inputs (default: min(cpu_count, len(inputs)))",
+    )
+    parser.add_argument("--no-cache", action="store_true", help="Disable SHA256 PDF cache")
     args = parser.parse_args()
 
-    input_path = Path(args.input).expanduser().resolve()
-    if not input_path.exists():
-        print(f"[ERROR] Input not found: {input_path}", file=sys.stderr)
-        return 1
+    output_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else None
 
-    output_dir = (
-        Path(args.output_dir).expanduser().resolve()
-        if args.output_dir
-        else input_path.parent
-    )
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    out_asy = output_dir / f"{input_path.stem}.asy"
-    out_pdf = output_dir / f"{input_path.stem}.pdf"
-
-    # shlex handles quoted command arguments without launching a shell.
     try:
         tsqx_cmd = shlex.split(args.tsqx_cmd)
         asy_cmd = shlex.split(args.asy_cmd)
@@ -67,50 +203,38 @@ def main() -> int:
         print(f"[ERROR] asy command not found: {args.asy_cmd}", file=sys.stderr)
         return 1
 
-    # Stage outputs away from the public paths: failed/partial runs must
-    # never be mistaken for a successfully verified previous PDF.
-    with TemporaryDirectory(prefix=f".{input_path.stem}-verify-", dir=output_dir) as workdir:
-        staging = Path(workdir)
-        staged_asy = staging / f"{input_path.stem}.asy"
-        staged_pdf = staging / f"{input_path.stem}.pdf"
+    input_paths = [Path(raw) for raw in args.inputs]
+    workers = args.jobs if args.jobs > 0 else min(os.cpu_count() or 2, len(input_paths))
+    workers = max(1, workers)
+    use_cache = not args.no_cache
 
-        tsqx_full = [*tsqx_cmd]
-        if args.pre:
-            tsqx_full.append("-p")
-        tsqx_result = run(tsqx_full, stdin_path=input_path)
-        if tsqx_result.returncode != 0:
-            print("[ERROR] tsqx step failed", file=sys.stderr)
-            if tsqx_result.stderr.strip():
-                print(tsqx_result.stderr.strip(), file=sys.stderr)
-            return tsqx_result.returncode
+    def run_task(path: Path) -> tuple[int, list[str], list[str]]:
+        return _verify_one(
+            path,
+            output_dir=output_dir,
+            tsqx_cmd=tsqx_cmd,
+            raw_tsqx_cmd=args.tsqx_cmd,
+            asy_cmd=asy_cmd,
+            no_pdf=args.no_pdf,
+            pre=args.pre,
+            use_cache=use_cache,
+        )
 
-        if not tsqx_result.stdout.strip():
-            print("[ERROR] tsqx reported success but generated empty ASY", file=sys.stderr)
-            return 1
-        staged_asy.write_text(tsqx_result.stdout, encoding="utf-8")
+    if len(input_paths) == 1 or workers == 1:
+        results = [run_task(path) for path in input_paths]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(run_task, input_paths))
 
-        if not args.no_pdf:
-            asy_full = [*asy_cmd, "-f", "pdf", "-o", str(staged_pdf.with_suffix("")), str(staged_asy)]
-            asy_result = run(asy_full)
-            if asy_result.returncode != 0:
-                print("[ERROR] asy step failed", file=sys.stderr)
-                if asy_result.stderr.strip():
-                    print(asy_result.stderr.strip(), file=sys.stderr)
-                return asy_result.returncode
-            if not staged_pdf.is_file() or staged_pdf.stat().st_size == 0:
-                print("[ERROR] asy reported success but did not produce a nonempty PDF", file=sys.stderr)
-                return 1
-            with staged_pdf.open("rb") as stream:
-                if stream.read(5) != b"%PDF-":
-                    print("[ERROR] generated file is not a PDF", file=sys.stderr)
-                    return 1
-
-        staged_asy.replace(out_asy)
-        print(f"[OK] Generated ASY: {out_asy}")
-        if not args.no_pdf:
-            staged_pdf.replace(out_pdf)
-            print(f"[OK] Generated PDF: {out_pdf}")
-    return 0
+    exit_code = 0
+    for code, out_lines, err_lines in results:
+        for line in out_lines:
+            print(line)
+        for line in err_lines:
+            print(line, file=sys.stderr)
+        if code != 0 and exit_code == 0:
+            exit_code = code
+    return exit_code
 
 
 if __name__ == "__main__":

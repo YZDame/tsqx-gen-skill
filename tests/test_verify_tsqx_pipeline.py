@@ -93,6 +93,44 @@ class VerifyPipelineTests(unittest.TestCase):
         self.assertIsNone(pdf)
         self.assertIsNone(asy)
 
+    def test_batch_parallel_execution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            f1 = directory / "a.tsqx"
+            f2 = directory / "b.tsqx"
+            f1.write_text("A = dir 90\n", encoding="utf-8")
+            f2.write_text("B = dir 180\n", encoding="utf-8")
+            out = directory / "out"
+
+            def fake_run(cmd, stdin_path=None):
+                if cmd[0] == "python3":
+                    assert stdin_path is not None
+                    return subprocess.CompletedProcess(cmd, 0, f"// {stdin_path.name}\n", "")
+                if cmd[0] == "asy":
+                    pdf_base = Path(cmd[cmd.index("-o") + 1])
+                    pdf_base.with_suffix(".pdf").write_bytes(b"%PDF-1.4\nok")
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                self.fail(f"Unexpected cmd: {cmd}")
+
+            argv = [
+                "verify_tsqx_pipeline.py",
+                str(f1),
+                str(f2),
+                "--output-dir",
+                str(out),
+                "-j",
+                "2",
+            ]
+            with (
+                patch.object(sys, "argv", argv),
+                patch.object(verifier, "run", side_effect=fake_run),
+                patch.object(verifier.shutil, "which", return_value="/fake/executable"),
+            ):
+                status = verifier.main()
+            self.assertEqual(status, 0)
+            self.assertTrue((out / "a.pdf").is_file())
+            self.assertTrue((out / "b.pdf").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
