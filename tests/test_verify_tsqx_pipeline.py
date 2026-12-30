@@ -21,6 +21,24 @@ SPEC.loader.exec_module(verifier)
 
 
 class VerifyPipelineTests(unittest.TestCase):
+    def test_book_version_and_filename(self):
+        cmd = ["tsqx", "--theme", "latte"]
+        with patch.object(verifier, "run", return_value=subprocess.CompletedProcess([], 0, "--v2")):
+            self.assertEqual(verifier.select_backend(cmd, None), (cmd + ["--v2"], True))
+            self.assertEqual(verifier.select_backend(cmd + ["--v2"], "v2"), (cmd + ["--v2"], True))
+            self.assertEqual(verifier.select_backend(cmd, "v1"), (cmd, True))
+            with self.assertRaises(ValueError):
+                verifier.select_backend(cmd + ["--v2"], "v1")
+
+    def test_stock_grammar_never_silently_changes(self):
+        for version, expr in [("v2", "projection(B, C)*A"), ("v1", "foot(A, B, C)")]:
+            with patch.object(verifier, "run", return_value=subprocess.CompletedProcess([], 0, "usage")), patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, f"pair D = {expr};")
+            ):
+                self.assertEqual(verifier.select_backend(["tsqx"], version), (["tsqx"], False))
+                with self.assertRaises(ValueError):
+                    verifier.select_backend(["tsqx"], "v1" if version == "v2" else None)
+
     def run_case(self, *, asy_pdf: bytes | None = b"%PDF-1.4\nexample", tsqx_text: str = "pair A = (0,0);\n", existing: bytes | None = None):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -56,6 +74,7 @@ class VerifyPipelineTests(unittest.TestCase):
             ]
             with (
                 patch.object(sys, "argv", argv),
+                patch.object(verifier, "select_backend", return_value=(["python3", "-m", "tsqx"], False)),
                 patch.object(verifier, "run", side_effect=fake_run),
                 patch.object(verifier.shutil, "which", return_value="/fake/executable"),
             ):
@@ -123,6 +142,7 @@ class VerifyPipelineTests(unittest.TestCase):
             ]
             with (
                 patch.object(sys, "argv", argv),
+                patch.object(verifier, "select_backend", return_value=(["python3", "-m", "tsqx"], False)),
                 patch.object(verifier, "run", side_effect=fake_run),
                 patch.object(verifier.shutil, "which", return_value="/fake/executable"),
             ):

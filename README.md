@@ -1,6 +1,6 @@
 # TSQX Gen Skill
 
-A Codex skill for turning geometry problem statements, figure descriptions, or images into clean TSQX code.
+A Codex skill for turning geometry problem statements, figure descriptions, or images into TSQX v2 code.
 
 This repository packages a reusable skill with:
 
@@ -62,25 +62,37 @@ After that, Codex can invoke the skill by name:
 Use $tsqx-gen to turn this geometry problem into TSQX.
 ```
 
+Existing installations need a refresh. Update the installed checkout or replace a copied skill with the new version, then start a new session.
+
 ## Local Validation
 
-This repository includes a small verifier for the local toolchain.
+New drawings target [TSQX 2.0.0](https://github.com/vEnhance/tsqx/blob/v2.0.0/docs/SPEC.md). Use Python 3.11+ and install one backend per virtual environment. For PDFs also install Asymptote and TeX with pdfLaTeX.
 
-Example:
+| Tool | New drawings | Historical v1 |
+| --- | --- | --- |
+| [TSQX Compiler 0.8.0](https://marketplace.visualstudio.com/items?itemName=LYDT.tsqx-compiler) | Default v2 | Set `"tsqx.extraTsqxArgs": ["-p", "--v1"]` in the workspace |
+| [Book fork](https://github.com/YZDame/tsqx-book) | `tsqx --v2 -p file.tsqx` | `tsqx -p file.tsqx` defaults to v1 |
+| Stock upstream 2.0.0 | `tsqx -p file.tsqx` without fork flags | Select a compatible backend |
+| This verifier | Default v2 | Pass `--v1` to the verifier |
+
+For stock Python run the following in the skill directory.
 
 ```bash
-python3 scripts/verify_tsqx_pipeline.py \
-  /path/to/example.tsqx \
-  --pre \
-  --output-dir /tmp/tsqx-skill-check
+python3 -m pip install 'git+https://github.com/vEnhance/tsqx.git@v2.0.0'
+python3 scripts/verify_tsqx_pipeline.py --no-cache --output-dir /tmp/plain testdata/v2.tsqx
 ```
 
-This runs:
+For semantic drawings install Book from a local checkout in a separate environment. The verifier passes the filename so Book can resolve project settings. Unconfigured semantic drawings use Okabe–Ito. Keep existing palettes including `okabe-ito-v1` independent of the grammar.
 
-1. `tsqx -p`
-2. `asy -f pdf`
+```bash
+python3 -m pip install -e /path/to/tsqx-book
+python3 scripts/verify_tsqx_pipeline.py --output-dir /tmp/new testdata/pedal.tsqx testdata/reflections.tsqx
+python3 scripts/verify_tsqx_pipeline.py --v1 --output-dir /tmp/legacy testdata/evan-handouts/cases/*.tsqx
+```
 
-and writes generated artifacts to the chosen output directory. It now checks that `.asy` is nonempty and, unless `--no-pdf` is set, that Asymptote actually produced a PDF. Output files are staged before replacement to preserve the previous successful artifacts on failure. A successful compile **does not prove the geometry is correct**; visually and semantically verify incidences and constraints before reuse.
+Stock upstream requires external theme loading for semantic pens. Set `ASYMPTOTE_DIR` to Book's `templates/tsqx` and pass `--asy-cmd "asy -autoimport ldgeo"` for the default palette. Use `--no-cache` after changing external libraries. To select another executable use `--tsqx-cmd "/path/to/tsqx"`. The default is `python3 -m tsqx`.
+
+PDF verification automatically includes the preamble and stages output before replacement. `--pre --no-pdf` only produces ASY. Inspect the PDF and check geometry independently. The verifier never rewrites the source.
 
 The verifier accepts quoted command arguments without running a shell. Unit tests (no local Asymptote installation required):
 
@@ -98,16 +110,6 @@ The preserved TSQX subset is intentionally small but high-quality. See:
 
 - [testdata/evan-handouts/README.md](./testdata/evan-handouts/README.md)
 - [references/evan-style.md](./references/evan-style.md)
-
-## Dependencies
-
-For full local verification, install:
-
-- `tsqx`
-- `asy`
-- `python3`
-
-The skill itself remains useful even without local compilation.
 
 ## License
 

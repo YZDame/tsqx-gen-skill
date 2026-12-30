@@ -2,7 +2,7 @@
 """
 Compile one or more TSQX files through the local tsqx -> asy pipeline.
 
-Supports optional in-process transpilation (when tsqx exposes transpile()),
+Supports grammar detection, project-aware CLI invocation,
 parallel batch verification (-j/--jobs), and SHA256 content-hash caching.
 """
 
@@ -32,17 +32,30 @@ def run(cmd: list[str], stdin_path: Path | None = None) -> subprocess.CompletedP
 _ORIGINAL_RUN = run
 
 
-def _try_in_process_transpile(source: str, *, pre: bool) -> str | None:
-    import importlib
+def select_backend(cmd: list[str], grammar: str | None) -> tuple[list[str], bool]:
+    """Select once per batch. Only the Book CLI needs a filename for project settings."""
+    flags = {arg[2:] for arg in cmd if arg in ("--v1", "--v2")}
+    if grammar:
+        flags.add(grammar)
+    if len(flags) > 1:
+        raise ValueError("Conflicting TSQX versions")
+    version = next(iter(flags), "v2")
+    base = [arg for arg in cmd if arg not in ("--v1", "--v2")]
+    if not base:
+        raise ValueError("Missing TSQX executable")
+    help_result = run([*base, "--help"])
+    if help_result.returncode:
+        raise ValueError(help_result.stderr.strip() or "Cannot inspect TSQX command")
+    if "--v2" in help_result.stdout:
+        return (base + ["--v2"] if version == "v2" else base), True
 
-    try:
-        tsqx = importlib.import_module("tsqx")
-    except ImportError:
-        return None
-    transpile_fn = getattr(tsqx, "transpile", None)
-    if callable(transpile_fn):
-        return str(transpile_fn(source, preamble=pre))
-    return None
+    # Stock v1 has no --version. Check actual emitted geometry before touching user files.
+    probe = subprocess.run(base, input="D = foot A B C\n", text=True, capture_output=True)
+    expected = "projection(B, C)*A" if version == "v2" else "foot(A, B, C)"
+    if probe.returncode or f"pair D = {expected};" not in probe.stdout.splitlines():
+        raise ValueError(f"Cannot confirm {version} grammar with this TSQX command. "
+                         "Choose upstream 2.0.0 for v2 or tsqx-book for either grammar.")
+    return base, False
 
 
 def _cache_dir() -> Path:
@@ -65,7 +78,7 @@ def _verify_one(
     *,
     output_dir: Path | None,
     tsqx_cmd: list[str],
-    raw_tsqx_cmd: str,
+    pass_filename: bool,
     asy_cmd: list[str],
     no_pdf: bool,
     pre: bool,
@@ -87,31 +100,24 @@ def _verify_one(
     out_asy = target_dir / f"{resolved_input.stem}.asy"
     out_pdf = target_dir / f"{resolved_input.stem}.pdf"
 
-    allow_fast_path = run is _ORIGINAL_RUN
+    allow_cache = run is _ORIGINAL_RUN
     with TemporaryDirectory(prefix=f".{resolved_input.stem}-verify-", dir=target_dir) as workdir:
         staging = Path(workdir)
         staged_asy = staging / f"{resolved_input.stem}.asy"
         staged_pdf = staging / f"{resolved_input.stem}.pdf"
 
-        asy_stdout: str | None = None
-        if allow_fast_path and raw_tsqx_cmd == DEFAULT_TSQX_CMD:
-            source_text = resolved_input.read_text(encoding="utf-8")
-            try:
-                asy_stdout = _try_in_process_transpile(source_text, pre=pre)
-            except (SyntaxError, ValueError, RuntimeError, TypeError, AssertionError) as exc:
-                return 1, [], ["[ERROR] tsqx step failed", str(exc)]
-
-        if asy_stdout is None:
-            tsqx_full = [*tsqx_cmd]
-            if pre:
-                tsqx_full.append("-p")
-            tsqx_result = run(tsqx_full, stdin_path=resolved_input)
-            if tsqx_result.returncode != 0:
-                stderr_lines.append("[ERROR] tsqx step failed")
-                if tsqx_result.stderr.strip():
-                    stderr_lines.append(tsqx_result.stderr.strip())
-                return tsqx_result.returncode, [], stderr_lines
-            asy_stdout = tsqx_result.stdout
+        tsqx_full = [*tsqx_cmd]
+        if pre:
+            tsqx_full.append("-p")
+        if pass_filename:
+            tsqx_full.append(str(resolved_input))
+        tsqx_result = run(tsqx_full, stdin_path=None if pass_filename else resolved_input)
+        if tsqx_result.returncode != 0:
+            stderr_lines.append("[ERROR] tsqx step failed")
+            if tsqx_result.stderr.strip():
+                stderr_lines.append(tsqx_result.stderr.strip())
+            return tsqx_result.returncode, [], stderr_lines
+        asy_stdout = tsqx_result.stdout
 
         if not asy_stdout.strip():
             return 1, [], ["[ERROR] tsqx reported success but generated empty ASY"]
@@ -120,7 +126,7 @@ def _verify_one(
         if not no_pdf:
             cache_hit = False
             cache_file: Path | None = None
-            if use_cache and allow_fast_path:
+            if use_cache and allow_cache:
                 cache_root = _cache_dir()
                 cache_file = cache_root / f"{_asy_cache_key(asy_stdout, asy_cmd)}.pdf"
                 if cache_file.is_file() and cache_file.stat().st_size > 0:
@@ -170,13 +176,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verify TSQX files with local tools.")
     parser.add_argument("inputs", nargs="+", help="Path(s) to .tsqx file(s)")
     parser.add_argument("--tsqx-cmd", default=DEFAULT_TSQX_CMD, help="Command used to run tsqx")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--v1", dest="grammar", action="store_const", const="v1", help="Verify legacy sources")
+    mode.add_argument("--v2", dest="grammar", action="store_const", const="v2", help="Verify TSQX 2 (default)")
     parser.add_argument("--asy-cmd", default="asy", help="Command used to run Asymptote")
     parser.add_argument(
         "--output-dir",
         help="Directory for generated .asy/.pdf files; defaults to each input file directory",
     )
     parser.add_argument("--no-pdf", action="store_true", help="Stop after generating .asy")
-    parser.add_argument("--pre", action="store_true", help="Pass -p/--pre to tsqx")
+    parser.add_argument("--pre", action="store_true", help="Include preamble for ASY-only output (automatic for PDF)")
     parser.add_argument(
         "-j",
         "--jobs",
@@ -203,6 +212,12 @@ def main() -> int:
         print(f"[ERROR] asy command not found: {args.asy_cmd}", file=sys.stderr)
         return 1
 
+    try:
+        tsqx_cmd, pass_filename = select_backend(tsqx_cmd, args.grammar)
+    except (ValueError, OSError) as error:
+        print(f"[ERROR] {error}", file=sys.stderr)
+        return 1
+
     input_paths = [Path(raw) for raw in args.inputs]
     workers = args.jobs if args.jobs > 0 else min(os.cpu_count() or 2, len(input_paths))
     workers = max(1, workers)
@@ -213,10 +228,10 @@ def main() -> int:
             path,
             output_dir=output_dir,
             tsqx_cmd=tsqx_cmd,
-            raw_tsqx_cmd=args.tsqx_cmd,
+            pass_filename=pass_filename,
             asy_cmd=asy_cmd,
             no_pdf=args.no_pdf,
-            pre=args.pre,
+            pre=args.pre or not args.no_pdf,
             use_cache=use_cache,
         )
 

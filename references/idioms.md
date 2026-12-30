@@ -22,8 +22,8 @@ Prefer these layers in order:
 - `orthocenter A B C`
 - `circumcenter A B C`
 - `extension A B C D`
-- `IP (Line A B) (Line C D)`
-- `OP path (Line A B)`
+- `second O A P`
+- `refl P A B` and `reflpoint P M`
 - `incircle A B C`
 - `circumcircle A B C`
 
@@ -46,15 +46,7 @@ Guidance:
 
 ## Drawing Conventions
 
-Common patterns from local examples:
-
-```tsqx
-A--B--C--cycle / 0.08 lightyellow / grey
-D--E--F--cycle / 0.15 lightcyan / red
-A--D / gray
-circleO / gray
-N--P--M / red dashed
-```
+Use the [pedal triangle](../testdata/pedal.tsqx) for semantic roles. In a stock v2 setup without ldgeo, use native pens as in [this example](../testdata/v2.tsqx).
 
 Guidance:
 
@@ -75,9 +67,12 @@ Use `!` blocks when you need:
 Examples from real usage:
 
 ```tsqx
+~triangle A B C
+H = orthocenter A B C
 !path w = circumcircle(A, B, C);
 !pair pBH = H + rotate(90)*(B-H);
-!pair O1 = solveCenterThroughTwoPtsTangentLine(B, P, A, C, true);
+w / blue
+H--pBH / dashed
 ```
 
 Do not jump to raw Asymptote too early. First ask whether a built-in TSQX construction already exists.
@@ -101,7 +96,7 @@ Use `foot` first. If the statement gives a perpendicular line through a derived 
 
 ### Circle-Line Intersection Figures
 
-Represent the circle as `!path` and use `IP` or `OP` against `Line`.
+Use `second O A P` with a known point A. For other paths inspect intersection counts before using `IP` or `OP`.
 
 ### Handout-Style Composite Figures
 

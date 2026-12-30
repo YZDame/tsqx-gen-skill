@@ -1,0 +1,18 @@
+# The feet of the altitudes lie on the nine-point circle.
+~triangle A B C
+H NE = orthocenter A B C
+O E = circumcenter A B C
+N := (O+H)/2
+D S = foot A B C
+E NE = foot B C A
+F W = foot C A B
+A--B--C--cycle / given
+circumcircle A B C / circ
+A--D / aux
+B--E / aux
+C--F / aux
+CP N D / circ2
+D--E--F--cycle / accent
+rightanglemark A D B / mark
+!for (pair X : new pair[]{D,E,F}) assert(abs(abs(X-N)-abs(A-O)/2)<1e-7);
+!assert(abs(dot(A-D,C-B))<1e-7);
