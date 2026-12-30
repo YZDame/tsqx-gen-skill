@@ -2,7 +2,7 @@
 
 Use these examples as style anchors. Do not copy coordinates blindly; copy the construction strategy.
 
-For new semantic v2 drawings use the executable [nine-point circle](../testdata/pedal.tsqx) and [reflection and second intersection](../testdata/reflections.tsqx) examples with the Book backend. The examples below also work with stock v2 without a theme library.
+For new semantic v2 drawings use the executable [nine-point circle](../testdata/pedal.tsqx) and [reflection and second intersection](../testdata/reflections.tsqx) examples with upstream `tsqx -p` piped through `book/scripts/tsqx_theme.py --from-asy` (default palette `okabe-ito`). The examples below also work with stock v2 without a theme library.
 
 ## 1. Triangle and incircle
 

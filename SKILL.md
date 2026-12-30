@@ -21,7 +21,7 @@ Generate **TSQX v2** for new work. Preserve the grammar, explicit pens, palette 
 - Follow the [v2.0.0 spec](https://github.com/vEnhance/tsqx/blob/v2.0.0/docs/SPEC.md). Write tuples as `(1, 2)` and midpoints as `(A+B)/2`. Multiplication and division bind before addition and subtraction. `f A - B` takes one difference, `f A -B` takes two arguments. Group computed endpoints as in `(foot A B C)--(foot B C A) / linewidth(2)`. Space the pen separator and keep division tight.
 - Use `refl P A B` for reflection across AB and `reflpoint P M` for reflection about M. Use `second O A P` for the other intersection of line AP with the circle centered at O through A. Require P distinct from A and check for tangency. Index arrays from zero, e.g. `intersectionpoints(A--P,B--C)[0]`. Check count and branch before indexing. `OP` only selects index 1.
 - Use `!` for native Asymptote statements and assertions. The v2 preamble omits olympiad/cse5 shims. Inside native lines use `circle(O,r)` and `projection(A,B)*P`. Avoid legacy `Line` and the removed `-A+2*foot` shorthand.
-- For new semantic figures use Okabe–Ito. Use `given` for the skeleton, `aux` for dashed construction lines, `circ` or `incirc` for known circles (0.70 pt), `circ2` for auxiliary circles (solid #009E73, 0.52 pt), and `mark` for angle arcs, right angles and equal-length ticks (#555555, 0.55 pt). `okabe-ito-v1` selects the historical palette independently of grammar.
+- For new semantic figures use Okabe–Ito (`okabe-ito`, default). The 5 primary palettes are `okabe-ito`, `latte`, `tol-muted`, `matlab`, and `colormath` (plus compatibility presets such as `okabe-ito-v1`, `classic`, `print`, `flexoki`, `slides`, `evan`). Use `given` for the skeleton, `aux` for dashed construction lines, `circ` or `incirc` for known circles (0.70 pt), `circ2` for auxiliary circles (solid #009E73, 0.52 pt), and `mark` for angle arcs, right angles and equal-length ticks (#555555, 0.55 pt). Apply themes via `book/scripts/tsqx_theme.py --from-asy` on upstream `tsqx -p` output.
 
 ## Goal
 
@@ -64,7 +64,7 @@ Read [references/evan-style.md](references/evan-style.md) for concise TSQX style
 ## Sources of Truth and Verification Boundaries
 
 - Use [upstream TSQX](https://github.com/vEnhance/tsqx) to resolve compiler behavior and actual syntax.
-- Use [TSQX Chinese handbook](https://github.com/YZDame/tsqx-book) for examples and [syntax reference](https://github.com/YZDame/tsqx-book/blob/main/docs/syntax-reference.md) when available.
+- Use [TSQX Chinese handbook](https://github.com/YZDame/tsqx-book) for examples and [syntax reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) when available.
 - Use [tsqx-compiler](https://github.com/YZDame/tsqx-compiler) for the VS Code compile/preview workflow.
 - **Successful compilation validates the toolchain, not the geometry.** Always check stated incidence, perpendicularity, collinearity, cyclicity, and choice of intersection branch against the question.
 - Report whether checks were **compiled**, **visually inspected**, or **verified against explicit constraints**, rather than calling all three "verified".
@@ -116,14 +116,16 @@ For multiple problems:
 
 ## Local Verification
 
-Run from the skill directory in an environment with the selected TSQX package, Asymptote and TeX. Use an isolated output directory for historical work.
+Run from the skill directory in an environment with upstream `vEnhance/tsqx` `v2.0.0`, Asymptote, and TeX (pdfLaTeX). Use an isolated output directory when checking sample or problem files.
 
 ```bash
 python3 scripts/verify_tsqx_pipeline.py --no-cache --output-dir /tmp/tsqx-check testdata/v2.tsqx
+python3 scripts/verify_tsqx_pipeline.py --theme okabe-ito --theme-script /path/to/tsqx-book/book/scripts/tsqx_theme.py --output-dir /tmp/tsqx-themed testdata/pedal.tsqx testdata/reflections.tsqx
 ```
 
-- The verifier defaults to v2. It passes `--v2` and the source path to the Book fork (whose CLI defaults to v1), and probes stock Python TSQX 2.0.0 without a fork switch. Use `--v1` on the verifier for legacy inputs. Stop on a grammar mismatch.
-- TSQX Compiler 0.8.0 defaults to v2. For old workspaces use `"tsqx.extraTsqxArgs": ["-p", "--v1"]`. Never forward this switch to Book or upstream. See [toolchain setup](README.md#local-validation) for theme loading and CLI examples.
+- The verifier validates upstream TSQX v2.0.0 (`D = foot A B C` -> `projection(B, C)*A`) without version switches (legacy version-switching flags are rejected).
+- When `--theme` is not `none`, it pipes raw `.asy` through `book/scripts/tsqx_theme.py --from-asy` (discovered via `--theme-script`, `TSQX_THEME_SCRIPT`, or ancestor walk). Pass `--theme none` for plain upstream output.
+- See [toolchain setup](README.md#local-validation) for full CLI examples.
 - Use `--pre --no-pdf` only for transpilation checks. A PDF build runs native assertions. Neither check verifies interactive SVG.
 
 After compiling, inspect the rendered diagram and re-check its actual geometric constraints. A visual match is not a mathematical proof: if the input is ambiguous, keep its assumptions visible.
