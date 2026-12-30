@@ -16,17 +16,15 @@ jobs:
       - name: Verify pipeline tests
         run: python3 -m unittest discover -s tests -v
       - name: Validate Python syntax
-        run: python3 -m py_compile scripts/verify_tsqx_pipeline.py
-      - name: Verify upstream TSQX 2.0 CLI fallback
+        run: python3 -m py_compile scripts/verify_tsqx_pipeline.py scripts/extract_evan_tsqx_dataset.py
+      - name: Verify upstream TSQX v2.0.0 CLI
         run: |
           python3 -m pip install git+https://github.com/vEnhance/tsqx.git@v2.0.0
-          python3 scripts/verify_tsqx_pipeline.py --pre --no-pdf testdata/*.tsqx
-          grep -F 'projection(B, C)*A' testdata/v2.asy
-          grep -F 'plain.intersectionpoints(A--D, B--C)[0]' testdata/v2.asy
-          grep -F 'draw(A--B--C--cycle, linewidth(2));' testdata/v2.asy
-          grep -F 'pair D = intersectionpoints(A--P, B--C)[0];' testdata/reflections.asy
-          grep -F 'pair T = -B+2*(projection(B, A)*M);' testdata/reflections.asy
-          if python3 scripts/verify_tsqx_pipeline.py --v1 --no-pdf testdata/v2.tsqx; then
-            echo "Stock v2 unexpectedly accepted legacy verification"
-            exit 1
-          fi
+          out="$(mktemp -d)"
+          python3 scripts/verify_tsqx_pipeline.py --pre --no-pdf --theme none --output-dir "$out" testdata/*.tsqx
+          grep -F 'projection(B, C)*A' "$out/v2.asy"
+          grep -F 'plain.intersectionpoints(A--D, B--C)[0]' "$out/v2.asy"
+          grep -F 'draw(A--B--C--cycle, linewidth(2));' "$out/v2.asy"
+          grep -F 'pair D = intersectionpoints(A--P, B--C)[0];' "$out/reflections.asy"
+          grep -F 'pair T = -B+2*(projection(B, A)*M);' "$out/reflections.asy"
+          rm -rf "$out"

@@ -28,7 +28,7 @@ Return one fenced block:
 ...
 ```
 
-Default to v2 for new work. Preserve existing grammar and palette. State any ldgeo dependency in Checks.
+Generate TSQX v2.0.0 for new work. Preserve existing explicit pens and palette settings. When semantic tokens or `ldgeo` helpers are used, note the `book/scripts/tsqx_theme.py` (`ldgeo.asy`) dependency in Checks.
 
 ## Checks
 

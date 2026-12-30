@@ -1,12 +1,10 @@
 # Evan Handout TSQX Dataset
 
-This dataset is extracted from:
-
-- `/Users/leyudame/Downloads/web.evanchen.cc-main/handouts`
+This dataset is extracted from Evan Chen's public handouts directory (e.g. `/path/to/web.evanchen.cc/handouts`):
 
 using:
 
-- [`scripts/extract_evan_tsqx_dataset.py`](/Users/leyudame/Documents/tsqx-gen-skill/scripts/extract_evan_tsqx_dataset.py)
+- [`scripts/extract_evan_tsqx_dataset.py`](../../scripts/extract_evan_tsqx_dataset.py)
 
 ## What Is Included
 
@@ -25,25 +23,25 @@ The extracted snippets are small but high-quality:
 
 - they come from the original author workflow
 - they prefer built-in TSQX constructions over raw Asymptote
-- they compile successfully through the local `tsqx -> asy -> pdf` pipeline
+- they serve as preserved regression/style samples
 
 ## How To Refresh
 
-Run:
+Run from the repository root:
 
 ```bash
 python3 scripts/extract_evan_tsqx_dataset.py \
-  /Users/leyudame/Downloads/web.evanchen.cc-main/handouts \
-  /Users/leyudame/Documents/tsqx-gen-skill/testdata/evan-handouts
+  /path/to/web.evanchen.cc/handouts \
+  testdata/evan-handouts
 ```
 
 ## How To Compile The Extracted Cases
 
-Example:
+Example (run from the repository root):
 
 ```bash
 python3 scripts/verify_tsqx_pipeline.py \
-  /Users/leyudame/Documents/tsqx-gen-skill/testdata/evan-handouts/cases/GeoSlang-03-the-iran-incenter-lemma.tsqx \
+  testdata/evan-handouts/cases/GeoSlang-03-the-iran-incenter-lemma.tsqx \
   --pre \
   --output-dir /tmp/evan-tsqx-check
 ```
