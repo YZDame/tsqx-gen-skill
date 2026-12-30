@@ -1,6 +1,6 @@
 ---
 name: tsqx-gen
-description: Generate TSQX geometry code from Chinese or English problem statements, diagram descriptions, or provided images; use when the user wants a fast, repeatable workflow from natural language or figure content to valid TSQX, including batch generation, normalization, ambiguity handling, and optional compile-check against local tsqx and asymptote toolchains.
+description: Generate TSQX v2 geometry code from Chinese or English problem statements, diagram descriptions, or provided images; use when the user wants a fast, repeatable workflow from natural language or figure content to valid TSQX, including batch generation, normalization, ambiguity handling, and optional compile-check against local tsqx and asymptote toolchains.
 ---
 
 # TSQX Generator
@@ -13,6 +13,15 @@ Use this skill when the task is to convert a geometry problem into TSQX source, 
 - a batch of similar problems that should be normalized to one output style
 
 This skill is for **TSQX generation**, not for explaining TSQX syntax in the abstract.
+
+## Grammar and palette
+
+Generate **TSQX v2** for new work. Preserve the grammar, explicit pens, palette and project settings of existing diagrams. If an old source has no declared version, confirm its toolchain before editing. Never convert historical sources automatically.
+
+- Follow the [v2.0.0 spec](https://github.com/vEnhance/tsqx/blob/v2.0.0/docs/SPEC.md). Write tuples as `(1, 2)` and midpoints as `(A+B)/2`. Multiplication and division bind before addition and subtraction. `f A - B` takes one difference, `f A -B` takes two arguments. Group computed endpoints as in `(foot A B C)--(foot B C A) / linewidth(2)`. Space the pen separator and keep division tight.
+- Use `refl P A B` for reflection across AB and `reflpoint P M` for reflection about M. Use `second O A P` for the other intersection of line AP with the circle centered at O through A. Require P distinct from A and check for tangency. Index arrays from zero, e.g. `intersectionpoints(A--P,B--C)[0]`. Check count and branch before indexing. `OP` only selects index 1.
+- Use `!` for native Asymptote statements and assertions. The v2 preamble omits olympiad/cse5 shims. Inside native lines use `circle(O,r)` and `projection(A,B)*P`. Avoid legacy `Line` and the removed `-A+2*foot` shorthand.
+- For new semantic figures use Okabe–Ito. Use `given` for the skeleton, `aux` for dashed construction lines, `circ` or `incirc` for known circles (0.70 pt), `circ2` for auxiliary circles (solid #009E73, 0.52 pt), and `mark` for angle arcs, right angles and equal-length ticks (#555555, 0.55 pt). `okabe-ito-v1` selects the historical palette independently of grammar.
 
 ## Goal
 
@@ -107,22 +116,15 @@ For multiple problems:
 
 ## Local Verification
 
-When local tools are available, prefer this pipeline:
+Run from the skill directory in an environment with the selected TSQX package, Asymptote and TeX. Use an isolated output directory for historical work.
 
 ```bash
-tsqx -p < input.tsqx > output.asy
-asy output.asy
+python3 scripts/verify_tsqx_pipeline.py --no-cache --output-dir /tmp/tsqx-check testdata/v2.tsqx
 ```
 
-If a local TSQX source repository is available, inspect its `examples` or personal corpus for idiomatic patterns before inventing syntax from scratch.
-
-In the author's current workspace, useful references include:
-
-- a `tsqx` repository containing language source, examples, and Chinese reference material
-- a `tsqx-compiler` repository containing compile/preview workflow and diagnostics behavior
-
-Treat those repositories as optional context, not required dependencies of this skill.
-Use `scripts/verify_tsqx_pipeline.py` for quick local validation when you have written a `.tsqx` file to disk. Its successful result now requires generated, nonempty ASY and a newly produced valid-header PDF (unless `--no-pdf` is chosen). The script preserves earlier output artifacts when a stage fails.
+- The verifier defaults to v2. It passes `--v2` and the source path to the Book fork (whose CLI defaults to v1), and probes stock Python TSQX 2.0.0 without a fork switch. Use `--v1` on the verifier for legacy inputs. Stop on a grammar mismatch.
+- TSQX Compiler 0.8.0 defaults to v2. For old workspaces use `"tsqx.extraTsqxArgs": ["-p", "--v1"]`. Never forward this switch to Book or upstream. See [toolchain setup](README.md#local-validation) for theme loading and CLI examples.
+- Use `--pre --no-pdf` only for transpilation checks. A PDF build runs native assertions. Neither check verifies interactive SVG.
 
 After compiling, inspect the rendered diagram and re-check its actual geometric constraints. A visual match is not a mathematical proof: if the input is ambiguous, keep its assumptions visible.
 
@@ -159,10 +161,3 @@ Consider a plugin or MCP only if the user needs one of these:
 - queueing, job state, caching, or multi-stage pipelines across many sessions
 
 Until those are required, keep the system as a skill.
-
-## TSQX 2.0 generation and verification
-
-- For new semantic figures use Okabe–Ito by default. Preserve explicit palettes, pens and project overrides when editing. Do not run bulk migrations.
-- Use `foot A B C`, `refl A B C`, `reflpoint A M`, `second O A P` and `IP` / `OP` on paths. The v2 preamble imports geometry without legacy helper definitions. Check raw `!` lines manually and avoid relying on `Line` or the old `-A+2*foot` shortcut.
-- Write subtraction as `A - B` or `A-B`. In `f A -B`, the negative argument is separate. Use spaces around pen separators and none around division.
-- Verify with `python3 scripts/verify_tsqx_pipeline.py --pre --tsqx-cmd "python3 -m tsqx --v2" testdata/v2.tsqx` for tsqx-book with v2 support. With upstream v2.0.0 (Python ≥3.11), omit the custom command. Its CLI already uses v2 and lacks the fork's theme injection and in-process transpile API. For semantic pens supply the project's ldgeo setup. PDF verification alone does not check interactive SVG.

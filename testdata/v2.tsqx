@@ -1,9 +1,13 @@
-A = (2,3)
-B = (0,0)
-C = (4,0)
-H = foot A B C
-A--B--C--cycle
-A--H / dashed
-D = refl A B C
-X = IP A--D B--C
-Y = reflpoint A X
+# Reflection across BC, compared with central reflection in the midpoint of BC.
+A N = (3, 3)
+B W = (0, 0)
+C E = (4, 0)
+H SE = foot A B C
+M S = (B+C)/2
+D SE = refl A B C
+X := IP A--D B--C
+Y SW = reflpoint A M
+A--B--C--cycle / linewidth(2)
+A--D / dashed
+A--Y / dashed
+!assert(abs(X-H)<1e-7 && abs(D-(3,-3))<1e-7 && abs(Y-(1,-3))<1e-7);

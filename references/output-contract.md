@@ -28,7 +28,7 @@ Return one fenced block:
 ...
 ```
 
-Prefer a single self-contained snippet.
+Default to v2 for new work. Preserve existing grammar and palette. State any ldgeo dependency in Checks.
 
 ## Checks
 
