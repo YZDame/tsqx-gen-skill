@@ -159,3 +159,10 @@ Consider a plugin or MCP only if the user needs one of these:
 - queueing, job state, caching, or multi-stage pipelines across many sessions
 
 Until those are required, keep the system as a skill.
+
+## TSQX 2.0 generation and verification
+
+- For new semantic figures use Okabe–Ito by default. Preserve explicit palettes, pens and project overrides when editing. Do not run bulk migrations.
+- Use `foot A B C`, `refl A B C`, `reflpoint A M`, `second O A P` and `IP` / `OP` on paths. The v2 preamble imports geometry without legacy helper definitions. Check raw `!` lines manually and avoid relying on `Line` or the old `-A+2*foot` shortcut.
+- Write subtraction as `A - B` or `A-B`. In `f A -B`, the negative argument is separate. Use spaces around pen separators and none around division.
+- Verify with `python3 scripts/verify_tsqx_pipeline.py --pre --tsqx-cmd "python3 -m tsqx --v2" testdata/v2.tsqx` for tsqx-book with v2 support. With upstream v2.0.0 (Python ≥3.11), omit the custom command. Its CLI already uses v2 and lacks the fork's theme injection and in-process transpile API. For semantic pens supply the project's ldgeo setup. PDF verification alone does not check interactive SVG.
