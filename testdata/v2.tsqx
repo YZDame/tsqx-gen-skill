@@ -1,0 +1,9 @@
+A = (2,3)
+B = (0,0)
+C = (4,0)
+H = foot A B C
+A--B--C--cycle
+A--H / dashed
+D = refl A B C
+X = IP A--D B--C
+Y = reflpoint A X
