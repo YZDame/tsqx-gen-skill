@@ -64,7 +64,7 @@ Read [references/evan-style.md](references/evan-style.md) for concise TSQX style
 ## Sources of Truth and Verification Boundaries
 
 - Use [upstream TSQX](https://github.com/vEnhance/tsqx) to resolve compiler behavior and actual syntax.
-- Use [TSQX Chinese handbook](https://github.com/YZDame/tsqx-book) for examples and [syntax reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) when available.
+- Use [TSQX Chinese handbook](https://yzdame.github.io/tsqx-guide/) for examples and [syntax reference](https://yzdame.github.io/tsqx-guide/syntax.html) when available.
 - Use [tsqx-compiler](https://github.com/YZDame/tsqx-compiler) for the VS Code compile/preview workflow.
 - **Successful compilation validates the toolchain, not the geometry.** Always check stated incidence, perpendicularity, collinearity, cyclicity, and choice of intersection branch against the question.
 - Report whether checks were **compiled**, **visually inspected**, or **verified against explicit constraints**, rather than calling all three "verified".
@@ -120,7 +120,7 @@ Run from the skill directory in an environment with upstream `vEnhance/tsqx` `v2
 
 ```bash
 python3 scripts/verify_tsqx_pipeline.py --no-cache --output-dir /tmp/tsqx-check testdata/v2.tsqx
-python3 scripts/verify_tsqx_pipeline.py --theme okabe-ito --theme-script /path/to/tsqx-book/book/scripts/tsqx_theme.py --output-dir /tmp/tsqx-themed testdata/pedal.tsqx testdata/reflections.tsqx
+python3 scripts/verify_tsqx_pipeline.py --theme okabe-ito --theme-script /path/to/tsqx-guide/book/scripts/tsqx_theme.py --output-dir /tmp/tsqx-themed testdata/pedal.tsqx testdata/reflections.tsqx
 ```
 
 - The verifier validates upstream TSQX v2.0.0 (`D = foot A B C` -> `projection(B, C)*A`) without version switches (legacy version-switching flags are rejected).

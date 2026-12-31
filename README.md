@@ -11,7 +11,7 @@ This repository packages a reusable skill with:
 
 ## TSQX ecosystem
 
-- [TSQX 中文入门与语法手册](https://github.com/YZDame/tsqx-book) ([语法参考](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) · [主题指南](https://github.com/YZDame/tsqx-book/blob/main/book/docs/theme-guide.md))
+- [TSQX 中文入门与语法手册](https://yzdame.github.io/tsqx-guide/) ([语法参考](https://yzdame.github.io/tsqx-guide/syntax.html) · [主题指南](https://yzdame.github.io/tsqx-guide/themes.html))
 - [TSQX Compiler VS Code extension](https://github.com/YZDame/tsqx-compiler)
 - [Upstream language/compiler](https://github.com/vEnhance/tsqx) (`v2.0.0`)
 
@@ -74,18 +74,18 @@ python3 -m pip install 'git+https://github.com/vEnhance/tsqx.git@v2.0.0'
 python3 scripts/verify_tsqx_pipeline.py --no-cache --output-dir /tmp/plain testdata/v2.tsqx
 ```
 
-For semantic drawings using the 5 primary palettes (`okabe-ito` default, `latte`, `tol-muted`, `matlab`, `colormath`) or compatibility presets (`okabe-ito-v1`, `classic`, `print`, `flexoki`, `slides`, `evan`), pipe upstream `tsqx -p` output through `tsqx-book`'s standalone `book/scripts/tsqx_theme.py` post-processor:
+For semantic drawings using the 5 primary palettes (`okabe-ito` default, `latte`, `tol-muted`, `matlab`, `colormath`) or compatibility presets (`okabe-ito-v1`, `classic`, `print`, `flexoki`, `slides`, `evan`), pipe upstream `tsqx -p` output through `tsqx-guide`'s standalone `book/scripts/tsqx_theme.py` post-processor:
 
 ```bash
 # Direct CLI pipeline
 tsqx -p testdata/pedal.tsqx \
-  | python3 /path/to/tsqx-book/book/scripts/tsqx_theme.py --from-asy --theme okabe-ito > /tmp/pedal.asy
+  | python3 /path/to/tsqx-guide/book/scripts/tsqx_theme.py --from-asy --theme okabe-ito > /tmp/pedal.asy
 asy -f pdf /tmp/pedal.asy
 
 # Or via verify_tsqx_pipeline.py (also honors TSQX_THEME_SCRIPT or ancestor book/scripts/tsqx_theme.py)
 python3 scripts/verify_tsqx_pipeline.py \
   --theme okabe-ito \
-  --theme-script /path/to/tsqx-book/book/scripts/tsqx_theme.py \
+  --theme-script /path/to/tsqx-guide/book/scripts/tsqx_theme.py \
   --output-dir /tmp/themed \
   testdata/pedal.tsqx testdata/reflections.tsqx
 ```

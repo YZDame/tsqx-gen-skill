@@ -2,7 +2,7 @@
 
 Use this file to stay close to concise, idiomatic TSQX v2.0.0 constructions seen in real Olympiad geometry diagrams and `testdata/`.
 
-Before reusing a pattern, compare syntax against the [TSQX reference](https://github.com/YZDame/tsqx-book/blob/main/book/docs/syntax-reference.md) and installed upstream compiler version. These idioms are examples, **not** a replacement for the actual parser. When multiple intersections or tangent branches are possible, check which geometrical solution the output represents.
+Before reusing a pattern, compare syntax against the [TSQX reference](https://yzdame.github.io/tsqx-guide/syntax.html) and installed upstream compiler version. These idioms are examples, **not** a replacement for the actual parser. When multiple intersections or tangent branches are possible, check which geometrical solution the output represents.
 
 ## Construction Priorities
 
